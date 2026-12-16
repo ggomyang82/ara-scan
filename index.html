@@ -56,16 +56,17 @@ li button{min-height:36px;padding:0 10px;background:transparent;color:#aab;font-
 <div class="list">
   <div class="cnt"><b id="n">0권</b><button class="ghost" id="clear" style="min-height:36px;font-size:14px">모두 지우기</button></div>
   <ul id="ul"></ul>
-  <p class="help">다 찍었으면 아래 버튼을 누르세요. 번호가 복사되고 아라책장이 열려요. 아라책장의 'ISBN 붙여넣기' 칸을 길게 눌러 붙여넣으면 한꺼번에 등록돼요.</p>
+  <p class="help">다 찍었으면 아래 버튼을 누르세요. 아라책장이 열리면서 찍은 책이 바로 들어가요. '등록하기'만 누르면 끝이에요.</p>
   <div class="manual"><input id="mi" inputmode="numeric" placeholder="바코드 번호 직접 입력 (978…)"><button class="ghost" id="ma">추가</button></div>
 </div>
-<div class="bar"><button class="main" id="copy">복사하고 아라책장 열기</button></div>
+<div class="bar"><button class="main" id="copy">아라책장으로 보내기</button></div>
 <div class="toast" id="toast"></div>
 <script src="zxing.min.js" defer></script>
 <script>
 const APP_URL="https://claude.ai/artifact/CVa3uXM7DNjjHZrAewoom4";
 const $=s=>document.querySelector(s);
 const KEY="ara-scan-list";
+const TO=(new URLSearchParams(location.search).get("to")==="shelf")?"shelf":"home";
 let list=[];try{list=JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(list))}catch(e){}};
 function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("on"),1600)}
@@ -110,8 +111,9 @@ $("#copy").onclick=async()=>{if(!list.length){toast("먼저 책을 찍어 주세
   const text=list.join("\n");let ok=false;
   try{await navigator.clipboard.writeText(text);ok=true}catch(e){}
   if(!ok){const t=document.createElement("textarea");t.value=text;document.body.appendChild(t);t.select();try{ok=document.execCommand("copy")}catch(e){}t.remove()}
-  toast(ok?list.length+"권 번호를 복사했어요":"복사하지 못했어요. 번호를 길게 눌러 복사해 주세요");
-  if(ok)setTimeout(()=>{location.href=APP_URL},700)};
+  toast(list.length+"권을 아라책장으로 보내요");
+  const href=APP_URL+"#scan-"+TO+"-"+list.join("-");
+  setTimeout(()=>{location.href=href},500)};
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&stream){running=false;stream.getTracks().forEach(t=>t.stop());stream=null;$("#start").hidden=false;$("#go").textContent="다시 카메라 켜기"}});
 draw();
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
