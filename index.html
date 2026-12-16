@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1a1f36">
-<title>아라책장 바코드</title>
+<title>책장 바코드</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <style>
@@ -43,10 +43,11 @@ li button{min-height:36px;padding:0 10px;background:transparent;color:#aab;font-
 .manual{display:flex;gap:8px;margin-top:10px}
 .manual input{flex:1;min-width:0;font:inherit;border-radius:12px;border:0;padding:0 12px;min-height:44px;background:rgba(255,255,255,.1);color:#fff}
 .help{color:#99a;font-size:13px;margin:12px 0 4px}
+.seg{display:inline-flex;background:rgba(255,255,255,.1);border-radius:10px;padding:3px}.seg button{min-height:32px;padding:0 10px;font-size:13px;background:transparent;color:#ccd;border-radius:8px;font-weight:600}.seg button.on{background:#fff;color:#1a1f36}
 </style>
 </head>
 <body>
-<header><b><i></i><i></i><i></i>아라책장 바코드</b><button class="ghost" id="torch" hidden style="min-height:36px;font-size:14px">손전등</button></header>
+<header><b><i></i><i></i><i></i>책장 바코드</b><span style="display:flex;gap:6px;align-items:center"><span class="seg" id="appSeg"><button data-app="ara">아라책장</button><button data-app="mom">엄마책장</button></span><button class="ghost" id="torch" hidden style="min-height:36px;font-size:14px">손전등</button></span></header>
 <div class="cam">
   <video id="v" playsinline muted></video>
   <div class="frame" id="frame"></div><div class="line"></div>
@@ -57,19 +58,23 @@ li button{min-height:36px;padding:0 10px;background:transparent;color:#aab;font-
   <div class="cnt"><b id="n">0권</b><button class="ghost" id="clear" style="min-height:36px;font-size:14px">모두 지우기</button></div>
   <ul id="ul"></ul>
   <p class="help">영어 문고판 중에는 뒷표지에 ISBN이 아닌 UPC 바코드만 있는 책이 있어요. 그것도 찍히지만, 앞표지를 넘긴 안쪽에 ISBN 바코드(978…)가 있으면 그걸 찍는 게 더 정확해요. 가격이 적힌 작은 바코드 말고 큰 바코드를 비춰 주세요.</p>
-  <p class="help">다 찍었으면 아래 버튼을 누르세요. 아라책장이 열리면서 찍은 책이 바로 들어가요. '등록하기'만 누르면 끝이에요.</p>
+  <p class="help">다 찍었으면 아래 버튼을 누르세요. <span class="appn">아라책장</span>이 열리면서 찍은 책이 바로 들어가요. '등록하기'만 누르면 끝이에요.</p>
   <div class="manual"><input id="mi" inputmode="numeric" placeholder="번호 직접 입력 (ISBN 10·13자리)"><button class="ghost" id="ma">추가</button></div>
 </div>
-<div class="bar"><button class="main" id="copy">아라책장으로 보내기</button></div>
+<div class="bar"><button class="main" id="copy"><span class="appn">아라책장</span>으로 보내기</button></div>
 <div class="toast" id="toast"></div>
 <script src="zxing.min.js" defer></script>
 <script>
-const APP_URL="https://claude.ai/artifact/CVa3uXM7DNjjHZrAewoom4";
+const APPS={ara:{n:"아라책장",u:"https://claude.ai/artifact/CVa3uXM7DNjjHZrAewoom4",k:"ara-scan-list"},mom:{n:"엄마책장",u:"https://claude.ai/artifact/2sT2i5Z6ejrvBrPvq4RU5c",k:"mom-scan-list"}};
 const $=s=>document.querySelector(s);
-const KEY="ara-scan-list";
+let APP=new URLSearchParams(location.search).get("app");if(!APPS[APP]){try{APP=localStorage.getItem("scan-app")}catch(e){}}if(!APPS[APP])APP="ara";
+try{localStorage.setItem("scan-app",APP)}catch(e){}
+let APP_URL=APPS[APP].u,KEY=APPS[APP].k;
 const TO=(new URLSearchParams(location.search).get("to")==="shelf")?"shelf":"home";
-let list=[];try{list=JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){}
-let info={};try{info=JSON.parse(localStorage.getItem(KEY+"-info")||"{}")}catch(e){}
+let list=[],info={};
+function loadList(){list=[];info={};try{list=JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){}try{info=JSON.parse(localStorage.getItem(KEY+"-info")||"{}")}catch(e){}}
+loadList();
+function showApp(){document.querySelectorAll(".appn").forEach(e=>e.textContent=APPS[APP].n);document.querySelectorAll("#appSeg button").forEach(b=>b.classList.toggle("on",b.dataset.app===APP))}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(list));localStorage.setItem(KEY+"-info",JSON.stringify(info))}catch(e){}};
 const esc=t=>String(t||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
 async function getJ(u){const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),8000);try{const r=await fetch(u,{signal:ctl.signal});return r.ok?await r.json():null}catch(e){return null}finally{clearTimeout(tm)}}
@@ -102,7 +107,7 @@ const token=c=>{const i=info[c];let s=i&&i.t?c+"x"+hexOf(cut(i.t.replace(/[|]/g,
   if(i&&i.img){const h=b64hex(i.img);if(budget+h.length<120000){budget+=h.length;s+="y"+h}}return s};
 function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("on"),1600)}
 function draw(newCode){$("#n").textContent=list.length+"권";
-  $("#ul").innerHTML=list.length?list.slice().reverse().map(c=>`<li class="${c===newCode?"new":""}">${info[c]&&info[c].img?`<img src="data:image/jpeg;base64,${info[c].img}" alt="" style="width:34px;height:48px;object-fit:cover;border-radius:4px;flex:none">`:""}<span>${label(c)}${info[c]&&info[c].t?`<br><small style="opacity:.85">${esc(info[c].t)}${info[c].a?" · "+esc(info[c].a):""}</small>`:info[c]&&info[c].busy?`<br><small style="opacity:.6">책 이름 찾는 중…</small>`:info[c]&&info[c].none?`<br><small style="opacity:.6">이름은 아라책장에서 찾아요</small>`:""}</span><button data-del="${c}" aria-label="빼기">×</button></li>`).join(""):`<li class="empty" style="display:block;background:none">아직 찍은 책이 없어요</li>`}
+  $("#ul").innerHTML=list.length?list.slice().reverse().map(c=>`<li class="${c===newCode?"new":""}">${info[c]&&info[c].img?`<img src="data:image/jpeg;base64,${info[c].img}" alt="" style="width:34px;height:48px;object-fit:cover;border-radius:4px;flex:none">`:""}<span>${label(c)}${info[c]&&info[c].t?`<br><small style="opacity:.85">${esc(info[c].t)}${info[c].a?" · "+esc(info[c].a):""}</small>`:info[c]&&info[c].busy?`<br><small style="opacity:.6">책 이름 찾는 중…</small>`:info[c]&&info[c].none?`<br><small style="opacity:.6">이름은 ${APPS[APP].n}에서 찾아요</small>`:""}</span><button data-del="${c}" aria-label="빼기">×</button></li>`).join(""):`<li class="empty" style="display:block;background:none">아직 찍은 책이 없어요</li>`}
 function upcOk(c){if(!/^\d{12}$/.test(c))return false;let s=0;for(let i=0;i<11;i++)s+=(+c[i])*(i%2?1:3);return (10-s%10)%10===+c[11]}
 function norm(code){code=String(code).replace(/\D/g,"");
   if(validIsbn(code))return code;
@@ -150,11 +155,12 @@ $("#copy").onclick=async()=>{if(!list.length){toast("먼저 책을 찍어 주세
   budget=0;const text=list.map(token).join("\n");let ok=false;
   try{await navigator.clipboard.writeText(text);ok=true}catch(e){}
   if(!ok){const t=document.createElement("textarea");t.value=text;document.body.appendChild(t);t.select();try{ok=document.execCommand("copy")}catch(e){}t.remove()}
-  toast(list.length+"권을 아라책장으로 보내요");
+  toast(list.length+"권을 "+APPS[APP].n+"으로 보내요");
   const href=APP_URL+"#scan-"+TO+"-"+(budget=0,list.map(token).join("-"));
   setTimeout(()=>{location.href=href},500)};
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&stream){running=false;stream.getTracks().forEach(t=>t.stop());stream=null;$("#start").hidden=false;$("#go").textContent="다시 카메라 켜기"}});
-draw();list.forEach(c=>{if(!info[c]||info[c].busy)lookup(c);else getCover(c)});
+$("#appSeg").onclick=e=>{const b=e.target.closest("[data-app]");if(!b||b.dataset.app===APP)return;APP=b.dataset.app;APP_URL=APPS[APP].u;KEY=APPS[APP].k;try{localStorage.setItem("scan-app",APP)}catch(e){}loadList();showApp();draw();list.forEach(c=>{if(!info[c]||info[c].busy)lookup(c)});toast(APPS[APP].n+"에 넣을 책을 찍어요")};
+showApp();draw();list.forEach(c=>{if(!info[c]||info[c].busy)lookup(c);else getCover(c)});
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script>
 </body>
