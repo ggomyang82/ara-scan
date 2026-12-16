@@ -56,8 +56,9 @@ li button{min-height:36px;padding:0 10px;background:transparent;color:#aab;font-
 <div class="list">
   <div class="cnt"><b id="n">0권</b><button class="ghost" id="clear" style="min-height:36px;font-size:14px">모두 지우기</button></div>
   <ul id="ul"></ul>
+  <p class="help">영어 문고판 중에는 뒷표지에 ISBN이 아닌 UPC 바코드만 있는 책이 있어요. 그것도 찍히지만, 앞표지를 넘긴 안쪽에 ISBN 바코드(978…)가 있으면 그걸 찍는 게 더 정확해요. 가격이 적힌 작은 바코드 말고 큰 바코드를 비춰 주세요.</p>
   <p class="help">다 찍었으면 아래 버튼을 누르세요. 아라책장이 열리면서 찍은 책이 바로 들어가요. '등록하기'만 누르면 끝이에요.</p>
-  <div class="manual"><input id="mi" inputmode="numeric" placeholder="바코드 번호 직접 입력 (978…)"><button class="ghost" id="ma">추가</button></div>
+  <div class="manual"><input id="mi" inputmode="numeric" placeholder="번호 직접 입력 (ISBN 10·13자리)"><button class="ghost" id="ma">추가</button></div>
 </div>
 <div class="bar"><button class="main" id="copy">아라책장으로 보내기</button></div>
 <div class="toast" id="toast"></div>
@@ -71,21 +72,27 @@ let list=[];try{list=JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(list))}catch(e){}};
 function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("on"),1600)}
 function draw(newCode){$("#n").textContent=list.length+"권";
-  $("#ul").innerHTML=list.length?list.slice().reverse().map(c=>`<li class="${c===newCode?"new":""}"><span>${c}</span><button data-del="${c}" aria-label="빼기">×</button></li>`).join(""):`<li class="empty" style="display:block;background:none">아직 찍은 책이 없어요</li>`}
+  $("#ul").innerHTML=list.length?list.slice().reverse().map(c=>`<li class="${c===newCode?"new":""}"><span>${label(c)}</span><button data-del="${c}" aria-label="빼기">×</button></li>`).join(""):`<li class="empty" style="display:block;background:none">아직 찍은 책이 없어요</li>`}
+function upcOk(c){if(!/^\d{12}$/.test(c))return false;let s=0;for(let i=0;i<11;i++)s+=(+c[i])*(i%2?1:3);return (10-s%10)%10===+c[11]}
+function norm(code){code=String(code).replace(/\D/g,"");
+  if(validIsbn(code))return code;
+  if(code.length===13&&code[0]==="0"&&upcOk(code.slice(1)))return "u"+code.slice(1);
+  if(upcOk(code))return "u"+code;return null}
+const label=c=>c[0]==="u"?`UPC ${c.slice(1)} <small style="color:#f2b33d">미국 문고판</small>`:c;
 function validIsbn(c){if(!/^97[89]\d{10}$/.test(c))return false;let s=0;for(let i=0;i<12;i++)s+=(+c[i])*(i%2?3:1);return (10-s%10)%10===+c[12]}
 let actx=null;
 function beep(){try{actx=actx||new AudioContext();const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=1250;g.gain.value=.12;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+.09)}catch(e){}}
 let last="",lastN=0,lastAdd=0,cool={};
-function seen(code){
-  const now=Date.now();
-  if(!validIsbn(code)){if(/^\d{8,14}$/.test(code)&&now-(cool.x||0)>2500){cool.x=now;$("#msg").textContent="책 바코드(978·979로 시작)가 아니에요"}return}
+function seen(raw){
+  const now=Date.now(),code=norm(raw);
+  if(!code){if(/^\d{6,14}$/.test(String(raw))&&now-(cool.x||0)>2500){cool.x=now;$("#msg").textContent="책 바코드가 아니에요. 가격 바코드(5자리) 말고 큰 바코드를 비춰 주세요"}return}
   if(code===last)lastN++;else{last=code;lastN=1}
   if(lastN<2)return; // 두 번 연속 같은 값일 때만 (잘못 읽기 방지)
   if(list.includes(code)){if(now-(cool[code]||0)>2500){cool[code]=now;toast("이미 담은 책이에요");}return}
   if(now-lastAdd<700)return;lastAdd=now;
   list.push(code);save();draw(code);beep();if(navigator.vibrate)navigator.vibrate(80);
   const f=$("#frame");f.classList.add("hit");setTimeout(()=>f.classList.remove("hit"),500);
-  $("#msg").textContent=code+" 담았어요. 다음 책을 비춰 주세요";
+  $("#msg").textContent=(code[0]==="u"?"UPC 바코드를":code)+" 담았어요. 다음 책을 비춰 주세요";
 }
 let stream=null,track=null,running=false;
 async function start(){
@@ -95,10 +102,10 @@ async function start(){
   track=stream.getVideoTracks()[0];
   try{const c=track.getCapabilities&&track.getCapabilities();if(c&&c.torch)$("#torch").hidden=false;if(c&&c.focusMode&&c.focusMode.includes("continuous"))track.applyConstraints({advanced:[{focusMode:"continuous"}]})}catch(e){}
   let det=null;
-  if("BarcodeDetector" in window){try{const f=await BarcodeDetector.getSupportedFormats();if(f.includes("ean_13"))det=new BarcodeDetector({formats:["ean_13"]})}catch(e){}}
+  if("BarcodeDetector" in window){try{const f=await BarcodeDetector.getSupportedFormats();if(f.includes("ean_13"))det=new BarcodeDetector({formats:["ean_13","upc_a"].filter(x=>f.includes(x))})}catch(e){}}
   if(det){const loop=async()=>{if(!running)return;try{if(v.readyState>=2){const r=await det.detect(v);r.forEach(x=>seen(String(x.rawValue||"")))}}catch(e){}setTimeout(loop,120)};loop()}
   else{const wait=()=>new Promise(r=>{const t=()=>window.ZXing?r():setTimeout(t,100);t()});await wait();
-    const hints=new Map();hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.EAN_13]);hints.set(ZXing.DecodeHintType.TRY_HARDER,true);
+    const hints=new Map();hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.UPC_A]);hints.set(ZXing.DecodeHintType.TRY_HARDER,true);
     const reader=new ZXing.BrowserMultiFormatReader(hints,150);
     reader.decodeFromStream(stream,v,(res)=>{if(res)seen(res.getText())})}
 }
@@ -106,7 +113,9 @@ $("#go").onclick=start;
 let torchOn=false;$("#torch").onclick=async()=>{torchOn=!torchOn;try{await track.applyConstraints({advanced:[{torch:torchOn}]})}catch(e){}};
 $("#ul").onclick=e=>{const b=e.target.closest("[data-del]");if(!b)return;list=list.filter(c=>c!==b.dataset.del);save();draw()};
 $("#clear").onclick=()=>{if(!list.length)return;if($("#clear").dataset.sure){list=[];save();draw();$("#clear").textContent="모두 지우기";delete $("#clear").dataset.sure}else{$("#clear").dataset.sure=1;$("#clear").textContent="정말 지울까요?"}};
-$("#ma").onclick=()=>{const c=$("#mi").value.replace(/\D/g,"");if(!validIsbn(c)){toast("13자리 ISBN(978·979)을 확인해 주세요");return}if(!list.includes(c)){list.push(c);save();draw(c)}$("#mi").value=""};
+$("#ma").onclick=()=>{let d=$("#mi").value.replace(/[^0-9Xx]/g,"");
+  if(/^\d{9}[\dXx]$/.test(d)){const b="978"+d.slice(0,9);let s=0;for(let i=0;i<12;i++)s+=(+b[i])*(i%2?3:1);d=b+((10-s%10)%10)}
+  const c=norm(d);if(!c){toast("ISBN(10자리·13자리)이나 UPC(12자리) 번호를 확인해 주세요");return}if(!list.includes(c)){list.push(c);save();draw(c)}$("#mi").value=""};
 $("#copy").onclick=async()=>{if(!list.length){toast("먼저 책을 찍어 주세요");return}
   const text=list.join("\n");let ok=false;
   try{await navigator.clipboard.writeText(text);ok=true}catch(e){}
