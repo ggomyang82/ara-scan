@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1a1f36">
+<title>아라책장 바코드</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--ink:#1a1f36;--sun:#f2b33d;--ok:#2f9e5c;--bg:#0f1222}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:#fff;font:15px/1.45 system-ui,-apple-system,"Noto Sans KR",sans-serif}
+body{display:flex;flex-direction:column}
+header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top))}
+header b{font-size:17px;letter-spacing:-.02em}
+header b i{display:inline-block;width:6px;height:16px;border-radius:2px;background:#e2673f;margin-right:2px;vertical-align:-2px}
+header b i+i{background:var(--sun)}header b i+i+i{background:#3563d9;margin-right:8px}
+.cam{position:relative;flex:none;height:min(48vh,420px);margin:0 12px;border-radius:18px;overflow:hidden;background:#000}
+video{width:100%;height:100%;object-fit:cover;display:block}
+.frame{position:absolute;left:10%;right:10%;top:32%;bottom:32%;border:3px solid rgba(255,255,255,.85);border-radius:14px;box-shadow:0 0 0 999px rgba(0,0,0,.35);transition:border-color .15s}
+.frame.hit{border-color:var(--ok)}
+.line{position:absolute;left:12%;right:12%;top:50%;height:2px;background:#ff5a4f;opacity:.8}
+.msg{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:14px;text-shadow:0 1px 3px #000}
+.start{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#000;text-align:center;padding:20px}
+button{font:inherit;border:0;border-radius:14px;min-height:48px;padding:0 18px;font-weight:700;cursor:pointer}
+.main{background:var(--sun);color:#1a1f36}
+.ghost{background:rgba(255,255,255,.12);color:#fff}
+.list{flex:1;overflow:auto;padding:12px 16px 0}
+.cnt{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+.cnt b{font-size:20px}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+li{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.08);border-radius:12px;padding:10px 12px;font-variant-numeric:tabular-nums}
+li span{flex:1;letter-spacing:.04em}
+li.new{animation:pop .6s}
+@keyframes pop{from{background:rgba(47,158,92,.7)}}
+li button{min-height:36px;padding:0 10px;background:transparent;color:#aab;font-size:20px}
+.empty{color:#99a;text-align:center;padding:18px 0}
+.bar{display:flex;gap:8px;padding:12px 16px;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+.bar .main{flex:1}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#fff;color:#1a1f36;border-radius:12px;padding:10px 16px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
+.toast.on{opacity:1}
+.manual{display:flex;gap:8px;margin-top:10px}
+.manual input{flex:1;min-width:0;font:inherit;border-radius:12px;border:0;padding:0 12px;min-height:44px;background:rgba(255,255,255,.1);color:#fff}
+.help{color:#99a;font-size:13px;margin:12px 0 4px}
+</style>
+</head>
+<body>
+<header><b><i></i><i></i><i></i>아라책장 바코드</b><button class="ghost" id="torch" hidden style="min-height:36px;font-size:14px">손전등</button></header>
+<div class="cam">
+  <video id="v" playsinline muted></video>
+  <div class="frame" id="frame"></div><div class="line"></div>
+  <div class="msg" id="msg">책 뒤 바코드를 네모 안에 비춰 주세요</div>
+  <div class="start" id="start"><div>카메라로 책 바코드를 비추면<br>바로 읽어서 목록에 모아요.</div><button class="main" id="go">카메라 켜기</button></div>
+</div>
+<div class="list">
+  <div class="cnt"><b id="n">0권</b><button class="ghost" id="clear" style="min-height:36px;font-size:14px">모두 지우기</button></div>
+  <ul id="ul"></ul>
+  <p class="help">다 찍었으면 아래 버튼을 누르세요. 번호가 복사되고 아라책장이 열려요. 아라책장의 'ISBN 붙여넣기' 칸을 길게 눌러 붙여넣으면 한꺼번에 등록돼요.</p>
+  <div class="manual"><input id="mi" inputmode="numeric" placeholder="바코드 번호 직접 입력 (978…)"><button class="ghost" id="ma">추가</button></div>
+</div>
+<div class="bar"><button class="main" id="copy">복사하고 아라책장 열기</button></div>
+<div class="toast" id="toast"></div>
+<script src="zxing.min.js" defer></script>
+<script>
+const APP_URL="https://claude.ai/artifact/CVa3uXM7DNjjHZrAewoom4";
+const $=s=>document.querySelector(s);
+const KEY="ara-scan-list";
+let list=[];try{list=JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(list))}catch(e){}};
+function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("on"),1600)}
+function draw(newCode){$("#n").textContent=list.length+"권";
+  $("#ul").innerHTML=list.length?list.slice().reverse().map(c=>`<li class="${c===newCode?"new":""}"><span>${c}</span><button data-del="${c}" aria-label="빼기">×</button></li>`).join(""):`<li class="empty" style="display:block;background:none">아직 찍은 책이 없어요</li>`}
+function validIsbn(c){if(!/^97[89]\d{10}$/.test(c))return false;let s=0;for(let i=0;i<12;i++)s+=(+c[i])*(i%2?3:1);return (10-s%10)%10===+c[12]}
+let actx=null;
+function beep(){try{actx=actx||new AudioContext();const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=1250;g.gain.value=.12;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+.09)}catch(e){}}
+let last="",lastN=0,lastAdd=0,cool={};
+function seen(code){
+  const now=Date.now();
+  if(!validIsbn(code)){if(/^\d{8,14}$/.test(code)&&now-(cool.x||0)>2500){cool.x=now;$("#msg").textContent="책 바코드(978·979로 시작)가 아니에요"}return}
+  if(code===last)lastN++;else{last=code;lastN=1}
+  if(lastN<2)return; // 두 번 연속 같은 값일 때만 (잘못 읽기 방지)
+  if(list.includes(code)){if(now-(cool[code]||0)>2500){cool[code]=now;toast("이미 담은 책이에요");}return}
+  if(now-lastAdd<700)return;lastAdd=now;
+  list.push(code);save();draw(code);beep();if(navigator.vibrate)navigator.vibrate(80);
+  const f=$("#frame");f.classList.add("hit");setTimeout(()=>f.classList.remove("hit"),500);
+  $("#msg").textContent=code+" 담았어요. 다음 책을 비춰 주세요";
+}
+let stream=null,track=null,running=false;
+async function start(){
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},audio:false})}
+  catch(e){$("#start").innerHTML="<div>카메라를 켤 수 없어요.<br>브라우저 설정에서 카메라 권한을 허용해 주세요.</div>";return}
+  const v=$("#v");v.srcObject=stream;await v.play();$("#start").hidden=true;running=true;
+  track=stream.getVideoTracks()[0];
+  try{const c=track.getCapabilities&&track.getCapabilities();if(c&&c.torch)$("#torch").hidden=false;if(c&&c.focusMode&&c.focusMode.includes("continuous"))track.applyConstraints({advanced:[{focusMode:"continuous"}]})}catch(e){}
+  let det=null;
+  if("BarcodeDetector" in window){try{const f=await BarcodeDetector.getSupportedFormats();if(f.includes("ean_13"))det=new BarcodeDetector({formats:["ean_13"]})}catch(e){}}
+  if(det){const loop=async()=>{if(!running)return;try{if(v.readyState>=2){const r=await det.detect(v);r.forEach(x=>seen(String(x.rawValue||"")))}}catch(e){}setTimeout(loop,120)};loop()}
+  else{const wait=()=>new Promise(r=>{const t=()=>window.ZXing?r():setTimeout(t,100);t()});await wait();
+    const hints=new Map();hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.EAN_13]);hints.set(ZXing.DecodeHintType.TRY_HARDER,true);
+    const reader=new ZXing.BrowserMultiFormatReader(hints,150);
+    reader.decodeFromStream(stream,v,(res)=>{if(res)seen(res.getText())})}
+}
+$("#go").onclick=start;
+let torchOn=false;$("#torch").onclick=async()=>{torchOn=!torchOn;try{await track.applyConstraints({advanced:[{torch:torchOn}]})}catch(e){}};
+$("#ul").onclick=e=>{const b=e.target.closest("[data-del]");if(!b)return;list=list.filter(c=>c!==b.dataset.del);save();draw()};
+$("#clear").onclick=()=>{if(!list.length)return;if($("#clear").dataset.sure){list=[];save();draw();$("#clear").textContent="모두 지우기";delete $("#clear").dataset.sure}else{$("#clear").dataset.sure=1;$("#clear").textContent="정말 지울까요?"}};
+$("#ma").onclick=()=>{const c=$("#mi").value.replace(/\D/g,"");if(!validIsbn(c)){toast("13자리 ISBN(978·979)을 확인해 주세요");return}if(!list.includes(c)){list.push(c);save();draw(c)}$("#mi").value=""};
+$("#copy").onclick=async()=>{if(!list.length){toast("먼저 책을 찍어 주세요");return}
+  const text=list.join("\n");let ok=false;
+  try{await navigator.clipboard.writeText(text);ok=true}catch(e){}
+  if(!ok){const t=document.createElement("textarea");t.value=text;document.body.appendChild(t);t.select();try{ok=document.execCommand("copy")}catch(e){}t.remove()}
+  toast(ok?list.length+"권 번호를 복사했어요":"복사하지 못했어요. 번호를 길게 눌러 복사해 주세요");
+  if(ok)setTimeout(()=>{location.href=APP_URL},700)};
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&stream){running=false;stream.getTracks().forEach(t=>t.stop());stream=null;$("#start").hidden=false;$("#go").textContent="다시 카메라 켜기"}});
+draw();
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script>
+</body>
+</html>
