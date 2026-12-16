@@ -69,10 +69,22 @@ const $=s=>document.querySelector(s);
 const KEY="ara-scan-list";
 const TO=(new URLSearchParams(location.search).get("to")==="shelf")?"shelf":"home";
 let list=[];try{list=JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(list))}catch(e){}};
+let info={};try{info=JSON.parse(localStorage.getItem(KEY+"-info")||"{}")}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(list));localStorage.setItem(KEY+"-info",JSON.stringify(info))}catch(e){}};
+const esc=t=>String(t||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
+async function getJ(u){const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),8000);try{const r=await fetch(u,{signal:ctl.signal});return r.ok?await r.json():null}catch(e){return null}finally{clearTimeout(tm)}}
+async function lookup(c){if(info[c]&&info[c].t)return;info[c]={busy:1};draw();
+  const isU=c[0]==="u",q=isU?c.slice(1):c;let t="",a="";
+  const g=await getJ("https://www.googleapis.com/books/v1/volumes?q="+(isU?q:"isbn:"+q)+"&maxResults=1");
+  const v=g&&g.items&&g.items[0]&&g.items[0].volumeInfo;if(v&&v.title){t=v.title+(v.subtitle&&v.title.length<20?": "+v.subtitle:"");a=(v.authors||[]).join(", ")}
+  if(!t&&!isU){const o=await getJ("https://openlibrary.org/api/books?bibkeys=ISBN:"+q+"&format=json&jscmd=data");const d=o&&o["ISBN:"+q];if(d&&d.title){t=d.title;a=(d.authors||[]).map(x=>x.name).join(", ")}}
+  info[c]=t?{t,a}:{none:1};save();draw()}
+function cut(s,n){const e=new TextEncoder();let o="";for(const ch of s){if(e.encode(o+ch).length>n)break;o+=ch}return o}
+function hexOf(s){return Array.from(new TextEncoder().encode(s)).map(b=>b.toString(16).padStart(2,"0")).join("")}
+const token=c=>{const i=info[c];return i&&i.t?c+"x"+hexOf(cut(i.t.replace(/[|]/g," "),60)+"|"+cut((i.a||"").replace(/[|]/g," "),24)):c};
 function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("on"),1600)}
 function draw(newCode){$("#n").textContent=list.length+"권";
-  $("#ul").innerHTML=list.length?list.slice().reverse().map(c=>`<li class="${c===newCode?"new":""}"><span>${label(c)}</span><button data-del="${c}" aria-label="빼기">×</button></li>`).join(""):`<li class="empty" style="display:block;background:none">아직 찍은 책이 없어요</li>`}
+  $("#ul").innerHTML=list.length?list.slice().reverse().map(c=>`<li class="${c===newCode?"new":""}"><span>${label(c)}${info[c]&&info[c].t?`<br><small style="opacity:.85">${esc(info[c].t)}${info[c].a?" · "+esc(info[c].a):""}</small>`:info[c]&&info[c].busy?`<br><small style="opacity:.6">책 이름 찾는 중…</small>`:info[c]&&info[c].none?`<br><small style="opacity:.6">이름은 아라책장에서 찾아요</small>`:""}</span><button data-del="${c}" aria-label="빼기">×</button></li>`).join(""):`<li class="empty" style="display:block;background:none">아직 찍은 책이 없어요</li>`}
 function upcOk(c){if(!/^\d{12}$/.test(c))return false;let s=0;for(let i=0;i<11;i++)s+=(+c[i])*(i%2?1:3);return (10-s%10)%10===+c[11]}
 function norm(code){code=String(code).replace(/\D/g,"");
   if(validIsbn(code))return code;
@@ -90,7 +102,7 @@ function seen(raw){
   if(lastN<2)return; // 두 번 연속 같은 값일 때만 (잘못 읽기 방지)
   if(list.includes(code)){if(now-(cool[code]||0)>2500){cool[code]=now;toast("이미 담은 책이에요");}return}
   if(now-lastAdd<700)return;lastAdd=now;
-  list.push(code);save();draw(code);beep();if(navigator.vibrate)navigator.vibrate(80);
+  list.push(code);save();draw(code);lookup(code);beep();if(navigator.vibrate)navigator.vibrate(80);
   const f=$("#frame");f.classList.add("hit");setTimeout(()=>f.classList.remove("hit"),500);
   $("#msg").textContent=(code[0]==="u"?"UPC 바코드를":code)+" 담았어요. 다음 책을 비춰 주세요";
 }
@@ -115,16 +127,16 @@ $("#ul").onclick=e=>{const b=e.target.closest("[data-del]");if(!b)return;list=li
 $("#clear").onclick=()=>{if(!list.length)return;if($("#clear").dataset.sure){list=[];save();draw();$("#clear").textContent="모두 지우기";delete $("#clear").dataset.sure}else{$("#clear").dataset.sure=1;$("#clear").textContent="정말 지울까요?"}};
 $("#ma").onclick=()=>{let d=$("#mi").value.replace(/[^0-9Xx]/g,"");
   if(/^\d{9}[\dXx]$/.test(d)){const b="978"+d.slice(0,9);let s=0;for(let i=0;i<12;i++)s+=(+b[i])*(i%2?3:1);d=b+((10-s%10)%10)}
-  const c=norm(d);if(!c){toast("ISBN(10자리·13자리)이나 UPC(12자리) 번호를 확인해 주세요");return}if(!list.includes(c)){list.push(c);save();draw(c)}$("#mi").value=""};
+  const c=norm(d);if(!c){toast("ISBN(10자리·13자리)이나 UPC(12자리) 번호를 확인해 주세요");return}if(!list.includes(c)){list.push(c);save();draw(c);lookup(c)}$("#mi").value=""};
 $("#copy").onclick=async()=>{if(!list.length){toast("먼저 책을 찍어 주세요");return}
-  const text=list.join("\n");let ok=false;
+  const text=list.map(token).join("\n");let ok=false;
   try{await navigator.clipboard.writeText(text);ok=true}catch(e){}
   if(!ok){const t=document.createElement("textarea");t.value=text;document.body.appendChild(t);t.select();try{ok=document.execCommand("copy")}catch(e){}t.remove()}
   toast(list.length+"권을 아라책장으로 보내요");
-  const href=APP_URL+"#scan-"+TO+"-"+list.join("-");
+  const href=APP_URL+"#scan-"+TO+"-"+list.map(token).join("-");
   setTimeout(()=>{location.href=href},500)};
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&stream){running=false;stream.getTracks().forEach(t=>t.stop());stream=null;$("#start").hidden=false;$("#go").textContent="다시 카메라 켜기"}});
-draw();
+draw();list.forEach(c=>{if(!info[c]||info[c].busy)lookup(c)});
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script>
 </body>
