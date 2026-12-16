@@ -76,15 +76,33 @@ async function getJ(u){const ctl=new AbortController(),tm=setTimeout(()=>ctl.abo
 async function lookup(c){if(info[c]&&info[c].t)return;info[c]={busy:1};draw();
   const isU=c[0]==="u",q=isU?c.slice(1):c;let t="",a="";
   const g=await getJ("https://www.googleapis.com/books/v1/volumes?q="+(isU?q:"isbn:"+q)+"&maxResults=1");
-  const v=g&&g.items&&g.items[0]&&g.items[0].volumeInfo;if(v&&v.title){t=v.title+(v.subtitle&&v.title.length<20?": "+v.subtitle:"");a=(v.authors||[]).join(", ")}
-  if(!t&&!isU){const o=await getJ("https://openlibrary.org/api/books?bibkeys=ISBN:"+q+"&format=json&jscmd=data");const d=o&&o["ISBN:"+q];if(d&&d.title){t=d.title;a=(d.authors||[]).map(x=>x.name).join(", ")}}
-  info[c]=t?{t,a}:{none:1};save();draw()}
+  const v=g&&g.items&&g.items[0]&&g.items[0].volumeInfo;let gi="";if(v&&v.industryIdentifiers){const f=v.industryIdentifiers.find(x=>x.type==="ISBN_13");if(f)gi=f.identifier}
+  if(v&&v.title){t=v.title+(v.subtitle&&v.title.length<20?": "+v.subtitle:"");a=(v.authors||[]).join(", ")}
+  if(!t&&!isU){const o=await getJ("https://openlibrary.org/search.json?isbn="+q+"&fields=title,author_name&limit=1");const d=o&&o.docs&&o.docs[0];if(d&&d.title){t=d.title;a=(d.author_name||[]).join(", ")}}
+  info[c]=t?{t,a,isbn:gi}:{none:1};save();draw();getCover(c)}
+async function imgFrom(u){const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),9000);
+  try{const r=await fetch(u,{signal:ctl.signal});if(!r.ok)return null;const bl=await r.blob();if(bl.size<2500)return null;const bm=await createImageBitmap(bl);
+    if(bm.width<40)return null;
+    const t=document.createElement("canvas");t.width=20;t.height=30;const tx=t.getContext("2d");tx.drawImage(bm,0,0,20,30);
+    const px=tx.getImageData(0,0,20,30).data;let sum=0,sq=0,n=px.length/4;const g=[];for(let i=0;i<px.length;i+=4){const v=.299*px[i]+.587*px[i+1]+.114*px[i+2];g.push(v);sum+=v}
+    const m=sum/n;g.forEach(v=>sq+=(v-m)**2);if(m>235&&sq/n<120)return null; // '이미지 없음' 그림
+    const W=90,H=Math.round(W*bm.height/bm.width);const cv=document.createElement("canvas");cv.width=W;cv.height=Math.min(H,150);
+    cv.getContext("2d").drawImage(bm,0,0,W,H);return cv.toDataURL("image/jpeg",.55).split(",")[1]}
+  catch(e){return null}finally{clearTimeout(tm)}}
+async function getCover(c){const i=info[c];if(!i||i.img||i.noimg)return;let isb=c[0]==="u"?"":c;
+  if(!isb&&i.isbn)isb=i.isbn;if(!isb)return;
+  let b=await imgFrom("https://contents.kyobobook.co.kr/sih/fit-in/400x0/pdt/"+isb+".jpg");
+  if(!b)b=await imgFrom("https://covers.openlibrary.org/b/isbn/"+isb+"-M.jpg?default=false");
+  if(info[c]!==i&&!info[c])return;if(b)info[c].img=b;else info[c].noimg=1;save();draw()}
 function cut(s,n){const e=new TextEncoder();let o="";for(const ch of s){if(e.encode(o+ch).length>n)break;o+=ch}return o}
 function hexOf(s){return Array.from(new TextEncoder().encode(s)).map(b=>b.toString(16).padStart(2,"0")).join("")}
-const token=c=>{const i=info[c];return i&&i.t?c+"x"+hexOf(cut(i.t.replace(/[|]/g," "),60)+"|"+cut((i.a||"").replace(/[|]/g," "),24)):c};
+const b64hex=b=>{const s=atob(b);let o="";for(let k=0;k<s.length;k++)o+=s.charCodeAt(k).toString(16).padStart(2,"0");return o};
+let budget=0;
+const token=c=>{const i=info[c];let s=i&&i.t?c+"x"+hexOf(cut(i.t.replace(/[|]/g," "),60)+"|"+cut((i.a||"").replace(/[|]/g," "),24)):c;
+  if(i&&i.img){const h=b64hex(i.img);if(budget+h.length<120000){budget+=h.length;s+="y"+h}}return s};
 function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("on"),1600)}
 function draw(newCode){$("#n").textContent=list.length+"권";
-  $("#ul").innerHTML=list.length?list.slice().reverse().map(c=>`<li class="${c===newCode?"new":""}"><span>${label(c)}${info[c]&&info[c].t?`<br><small style="opacity:.85">${esc(info[c].t)}${info[c].a?" · "+esc(info[c].a):""}</small>`:info[c]&&info[c].busy?`<br><small style="opacity:.6">책 이름 찾는 중…</small>`:info[c]&&info[c].none?`<br><small style="opacity:.6">이름은 아라책장에서 찾아요</small>`:""}</span><button data-del="${c}" aria-label="빼기">×</button></li>`).join(""):`<li class="empty" style="display:block;background:none">아직 찍은 책이 없어요</li>`}
+  $("#ul").innerHTML=list.length?list.slice().reverse().map(c=>`<li class="${c===newCode?"new":""}">${info[c]&&info[c].img?`<img src="data:image/jpeg;base64,${info[c].img}" alt="" style="width:34px;height:48px;object-fit:cover;border-radius:4px;flex:none">`:""}<span>${label(c)}${info[c]&&info[c].t?`<br><small style="opacity:.85">${esc(info[c].t)}${info[c].a?" · "+esc(info[c].a):""}</small>`:info[c]&&info[c].busy?`<br><small style="opacity:.6">책 이름 찾는 중…</small>`:info[c]&&info[c].none?`<br><small style="opacity:.6">이름은 아라책장에서 찾아요</small>`:""}</span><button data-del="${c}" aria-label="빼기">×</button></li>`).join(""):`<li class="empty" style="display:block;background:none">아직 찍은 책이 없어요</li>`}
 function upcOk(c){if(!/^\d{12}$/.test(c))return false;let s=0;for(let i=0;i<11;i++)s+=(+c[i])*(i%2?1:3);return (10-s%10)%10===+c[11]}
 function norm(code){code=String(code).replace(/\D/g,"");
   if(validIsbn(code))return code;
@@ -129,14 +147,14 @@ $("#ma").onclick=()=>{let d=$("#mi").value.replace(/[^0-9Xx]/g,"");
   if(/^\d{9}[\dXx]$/.test(d)){const b="978"+d.slice(0,9);let s=0;for(let i=0;i<12;i++)s+=(+b[i])*(i%2?3:1);d=b+((10-s%10)%10)}
   const c=norm(d);if(!c){toast("ISBN(10자리·13자리)이나 UPC(12자리) 번호를 확인해 주세요");return}if(!list.includes(c)){list.push(c);save();draw(c);lookup(c)}$("#mi").value=""};
 $("#copy").onclick=async()=>{if(!list.length){toast("먼저 책을 찍어 주세요");return}
-  const text=list.map(token).join("\n");let ok=false;
+  budget=0;const text=list.map(token).join("\n");let ok=false;
   try{await navigator.clipboard.writeText(text);ok=true}catch(e){}
   if(!ok){const t=document.createElement("textarea");t.value=text;document.body.appendChild(t);t.select();try{ok=document.execCommand("copy")}catch(e){}t.remove()}
   toast(list.length+"권을 아라책장으로 보내요");
-  const href=APP_URL+"#scan-"+TO+"-"+list.map(token).join("-");
+  const href=APP_URL+"#scan-"+TO+"-"+(budget=0,list.map(token).join("-"));
   setTimeout(()=>{location.href=href},500)};
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&stream){running=false;stream.getTracks().forEach(t=>t.stop());stream=null;$("#start").hidden=false;$("#go").textContent="다시 카메라 켜기"}});
-draw();list.forEach(c=>{if(!info[c]||info[c].busy)lookup(c)});
+draw();list.forEach(c=>{if(!info[c]||info[c].busy)lookup(c);else getCover(c)});
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script>
 </body>
