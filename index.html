@@ -83,9 +83,15 @@ try{localStorage.setItem("scan-app",APP)}catch(e){}
 let APP_URL=APPS[APP].u,KEY=APPS[APP].k;
 const TOQ=new URLSearchParams(location.search).get("to"),TO=["shelf","read","timer"].includes(TOQ)?TOQ:"home",ONE=TO==="read"||TO==="timer";
 let sending=0;
-async function sendOne(c){if(sending)return;sending=1;$("#msg").textContent=TO==="timer"?"책 정보를 찾고 있어요. 곧 타이머가 시작돼요":"책 정보를 찾고 있어요. 곧 기록 화면이 열려요";
+const ANDROID=/Android/i.test(navigator.userAgent);
+async function copyText(t){let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch(e){}
+  if(!ok){const x=document.createElement("textarea");x.value=t;document.body.appendChild(x);x.select();try{ok=document.execCommand("copy")}catch(e){}x.remove()}return ok}
+/* 안드로이드에서는 Claude 앱 말고 크롬으로 열어요 (크롬 바로가기와 같은 곳). 이때 주소 뒤 #바코드는 빠지므로 엄마책장에서 복사한 바코드를 붙여 넣어요 */
+function goApp(href){if(ANDROID){const u=href.split("#")[0];location.href="intent://"+u.replace(/^https:\/\//,"")+"#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url="+encodeURIComponent(href)+";end"}else location.href=href}
+async function sendOne(c,tapped){if(sending)return;sending=1;$("#msg").textContent=TO==="timer"?"책 정보를 찾고 있어요. 곧 타이머가 시작돼요":"책 정보를 찾고 있어요. 곧 기록 화면이 열려요";
   for(let i=0;i<25&&!(info[c]&&!info[c].busy&&(info[c].img||info[c].noimg||info[c].none||i>15));i++)await new Promise(r=>setTimeout(r,200));
-  budget=0;const href=APP_URL+"#scan-"+TO+"-"+token(c);list=list.filter(x=>x!==c);save();draw();toast(APPS[APP].n+"으로 넘어가요");setTimeout(()=>{sending=0;location.href=href},400)}
+  if(ANDROID&&!tapped){sending=0;$("#msg").textContent="아래 '"+APPS[APP].n+"으로 보내기'를 눌러 주세요";toast("찍었어요! 아래 버튼을 눌러 "+APPS[APP].n+"으로 가요");return}
+  budget=0;const href=APP_URL+"#scan-"+TO+"-"+token(c);budget=0;await copyText(token(c));list=list.filter(x=>x!==c);save();draw();toast(APPS[APP].n+"으로 넘어가요");setTimeout(()=>{sending=0;goApp(href)},400)}
 let list=[],info={};
 function loadList(){list=[];info={};try{list=JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){}try{info=JSON.parse(localStorage.getItem(KEY+"-info")||"{}")}catch(e){}}
 loadList();
@@ -168,14 +174,14 @@ $("#ma").onclick=()=>{let d=$("#mi").value.replace(/[^0-9Xx]/g,"");
   if(/^\d{9}[\dXx]$/.test(d)){const b="978"+d.slice(0,9);let s=0;for(let i=0;i<12;i++)s+=(+b[i])*(i%2?3:1);d=b+((10-s%10)%10)}
   const c=norm(d);if(!c){toast("ISBN(10자리·13자리)이나 UPC(12자리) 번호를 확인해 주세요");return}if(!list.includes(c)){list.push(c);save();draw(c);lookup(c)}$("#mi").value=""};
 $("#copy").onclick=async()=>{if(!list.length){toast("먼저 책을 찍어 주세요");return}
-  if(ONE){sendOne(list[list.length-1]);return}
+  if(ONE){sendOne(list[list.length-1],true);return}
   budget=0;const text=list.map(token).join("\n");let ok=false;
   try{await navigator.clipboard.writeText(text);ok=true}catch(e){}
   if(!ok){const t=document.createElement("textarea");t.value=text;document.body.appendChild(t);t.select();try{ok=document.execCommand("copy")}catch(e){}t.remove()}
   toast(list.length+"권을 "+APPS[APP].n+"으로 보내요");
   const href=APP_URL+"#scan-"+TO+"-"+(budget=0,list.map(token).join("-"));
   list=[];save();draw(); /* 보낸 바코드는 목록에서 비워요 (다음엔 새로 찍은 것만 가요) */
-  setTimeout(()=>{location.href=href},500)};
+  setTimeout(()=>{goApp(href)},500)};
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&stream){running=false;stream.getTracks().forEach(t=>t.stop());stream=null;$("#start").hidden=false;$("#go").textContent="다시 카메라 켜기"}});
 $("#appSeg").onclick=e=>{const b=e.target.closest("[data-app]");if(!b||b.dataset.app===APP)return;APP=b.dataset.app;APP_URL=APPS[APP].u;KEY=APPS[APP].k;try{localStorage.setItem("scan-app",APP)}catch(e){}loadList();if(ONE)setTimeout(()=>toast(TO==="timer"?"읽을 책 바코드를 하나 찍으면 바로 타이머가 시작돼요":"읽은 책 바코드를 하나 찍으면 바로 기록 화면이 열려요"),300);
 showApp();draw();list.forEach(c=>{if(!info[c]||info[c].busy)lookup(c)});toast(APPS[APP].n+"에 넣을 책을 찍어요")};
