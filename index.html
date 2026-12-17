@@ -184,7 +184,11 @@ $("#copy").onclick=async()=>{if(!list.length){toast("먼저 책을 찍어 주세
       try{window.opener.postMessage({type:"bookscan",app:APP,to:TO,tokens:toks},"*")}catch(e){}setTimeout(()=>{removeEventListener("message",h);res(0)},1500)});
     if(got){const n=list.length;list=[];save();draw();$("#msg").textContent=APPS[APP].n+"에 "+n+"권을 넣었어요";toast(APPS[APP].n+"에 "+n+"권을 넣었어요! 창을 닫고 돌아가요");
       setTimeout(()=>{try{window.opener.focus()}catch(e){}try{window.close()}catch(e){}},900);return}}
-  toast(list.length+"권을 "+APPS[APP].n+"으로 보내요");
+  /* 2) 이 창을 연 책장 화면이 있으면, 복사해 두고 창을 닫아 그 화면으로 돌아가요 (돌아가면 붙여넣기 칸이 바로 열려요) */
+  if(window.opener&&!window.opener.closed&&ok){const n=list.length;list=[];save();draw();
+    $("#msg").textContent=n+"권을 복사했어요. "+APPS[APP].n+"에서 칸을 길게 눌러 붙여넣기 해 주세요";toast(n+"권 복사! "+APPS[APP].n+"으로 돌아가요");
+    setTimeout(()=>{try{window.opener.focus()}catch(e){}try{window.close()}catch(e){}},1200);return}
+  toast(list.length+"권을 복사했어요. "+APPS[APP].n+"을 열어요");
   const href=APP_URL+"#scan-"+TO+"-"+(budget=0,list.map(token).join("-"));
   list=[];save();draw(); /* 보낸 바코드는 목록에서 비워요 (다음엔 새로 찍은 것만 가요) */
   setTimeout(()=>{goApp(href)},500)};
