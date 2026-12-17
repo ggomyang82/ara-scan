@@ -70,7 +70,11 @@ const $=s=>document.querySelector(s);
 let APP=new URLSearchParams(location.search).get("app");if(!APPS[APP]){try{APP=localStorage.getItem("scan-app")}catch(e){}}if(!APPS[APP])APP="ara";
 try{localStorage.setItem("scan-app",APP)}catch(e){}
 let APP_URL=APPS[APP].u,KEY=APPS[APP].k;
-const TO=(new URLSearchParams(location.search).get("to")==="shelf")?"shelf":"home";
+const TOQ=new URLSearchParams(location.search).get("to"),TO=["shelf","read","timer"].includes(TOQ)?TOQ:"home",ONE=TO==="read"||TO==="timer";
+let sending=0;
+async function sendOne(c){if(sending)return;sending=1;$("#msg").textContent=TO==="timer"?"책 정보를 찾고 있어요. 곧 타이머가 시작돼요":"책 정보를 찾고 있어요. 곧 기록 화면이 열려요";
+  for(let i=0;i<25&&!(info[c]&&!info[c].busy&&(info[c].img||info[c].noimg||info[c].none||i>15));i++)await new Promise(r=>setTimeout(r,200));
+  budget=0;const href=APP_URL+"#scan-"+TO+"-"+token(c);list=list.filter(x=>x!==c);save();draw();toast(APPS[APP].n+"으로 넘어가요");setTimeout(()=>{sending=0;location.href=href},400)}
 let list=[],info={};
 function loadList(){list=[];info={};try{list=JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){}try{info=JSON.parse(localStorage.getItem(KEY+"-info")||"{}")}catch(e){}}
 loadList();
@@ -123,6 +127,7 @@ function seen(raw){
   if(!code){if(/^\d{6,14}$/.test(String(raw))&&now-(cool.x||0)>2500){cool.x=now;$("#msg").textContent="책 바코드가 아니에요. 가격 바코드(5자리) 말고 큰 바코드를 비춰 주세요"}return}
   if(code===last)lastN++;else{last=code;lastN=1}
   if(lastN<2)return; // 두 번 연속 같은 값일 때만 (잘못 읽기 방지)
+  if(ONE&&!sending&&now-lastAdd>700){lastAdd=now;if(!list.includes(code)){list.push(code);save();draw(code);lookup(code)}beep();if(navigator.vibrate)navigator.vibrate(80);sendOne(code);return}
   if(list.includes(code)){if(now-(cool[code]||0)>2500){cool[code]=now;toast("이미 담은 책이에요");}return}
   if(now-lastAdd<700)return;lastAdd=now;
   list.push(code);save();draw(code);lookup(code);beep();if(navigator.vibrate)navigator.vibrate(80);
@@ -152,6 +157,7 @@ $("#ma").onclick=()=>{let d=$("#mi").value.replace(/[^0-9Xx]/g,"");
   if(/^\d{9}[\dXx]$/.test(d)){const b="978"+d.slice(0,9);let s=0;for(let i=0;i<12;i++)s+=(+b[i])*(i%2?3:1);d=b+((10-s%10)%10)}
   const c=norm(d);if(!c){toast("ISBN(10자리·13자리)이나 UPC(12자리) 번호를 확인해 주세요");return}if(!list.includes(c)){list.push(c);save();draw(c);lookup(c)}$("#mi").value=""};
 $("#copy").onclick=async()=>{if(!list.length){toast("먼저 책을 찍어 주세요");return}
+  if(ONE){sendOne(list[list.length-1]);return}
   budget=0;const text=list.map(token).join("\n");let ok=false;
   try{await navigator.clipboard.writeText(text);ok=true}catch(e){}
   if(!ok){const t=document.createElement("textarea");t.value=text;document.body.appendChild(t);t.select();try{ok=document.execCommand("copy")}catch(e){}t.remove()}
@@ -159,7 +165,8 @@ $("#copy").onclick=async()=>{if(!list.length){toast("먼저 책을 찍어 주세
   const href=APP_URL+"#scan-"+TO+"-"+(budget=0,list.map(token).join("-"));
   setTimeout(()=>{location.href=href},500)};
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&stream){running=false;stream.getTracks().forEach(t=>t.stop());stream=null;$("#start").hidden=false;$("#go").textContent="다시 카메라 켜기"}});
-$("#appSeg").onclick=e=>{const b=e.target.closest("[data-app]");if(!b||b.dataset.app===APP)return;APP=b.dataset.app;APP_URL=APPS[APP].u;KEY=APPS[APP].k;try{localStorage.setItem("scan-app",APP)}catch(e){}loadList();showApp();draw();list.forEach(c=>{if(!info[c]||info[c].busy)lookup(c)});toast(APPS[APP].n+"에 넣을 책을 찍어요")};
+$("#appSeg").onclick=e=>{const b=e.target.closest("[data-app]");if(!b||b.dataset.app===APP)return;APP=b.dataset.app;APP_URL=APPS[APP].u;KEY=APPS[APP].k;try{localStorage.setItem("scan-app",APP)}catch(e){}loadList();if(ONE)setTimeout(()=>toast(TO==="timer"?"읽을 책 바코드를 하나 찍으면 바로 타이머가 시작돼요":"읽은 책 바코드를 하나 찍으면 바로 기록 화면이 열려요"),300);
+showApp();draw();list.forEach(c=>{if(!info[c]||info[c].busy)lookup(c)});toast(APPS[APP].n+"에 넣을 책을 찍어요")};
 showApp();draw();list.forEach(c=>{if(!info[c]||info[c].busy)lookup(c);else getCover(c)});
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script>
