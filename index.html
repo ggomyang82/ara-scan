@@ -86,8 +86,8 @@ let sending=0;
 const ANDROID=/Android/i.test(navigator.userAgent);
 async function copyText(t){let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch(e){}
   if(!ok){const x=document.createElement("textarea");x.value=t;document.body.appendChild(x);x.select();try{ok=document.execCommand("copy")}catch(e){}x.remove()}return ok}
-/* 안드로이드에서는 Claude 앱 말고 크롬으로 열어요 (크롬 바로가기와 같은 곳). 이때 주소 뒤 #바코드는 빠지므로 엄마책장에서 복사한 바코드를 붙여 넣어요 */
-function goApp(href){if(ANDROID){const u=href.split("#")[0];location.href="intent://"+u.replace(/^https:\/\//,"")+"#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url="+encodeURIComponent(href)+";end"}else location.href=href}
+/* 안드로이드에서는 Claude 앱 말고 크롬으로 열어요 (크롬 바로가기와 같은 곳). 주소 뒤 #바코드도 그대로 넘어가요 (Intent 부분은 마지막 # 뒤) */
+function goApp(href){if(ANDROID){location.href="intent://"+href.replace(/^https:\/\//,"")+"#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url="+encodeURIComponent(href)+";end"}else location.href=href}
 async function sendOne(c,tapped){if(sending)return;sending=1;$("#msg").textContent=TO==="timer"?"책 정보를 찾고 있어요. 곧 타이머가 시작돼요":"책 정보를 찾고 있어요. 곧 기록 화면이 열려요";
   for(let i=0;i<25&&!(info[c]&&!info[c].busy&&(info[c].img||info[c].noimg||info[c].none||i>15));i++)await new Promise(r=>setTimeout(r,200));
   if(ANDROID&&!tapped){sending=0;$("#msg").textContent="아래 '"+APPS[APP].n+"으로 보내기'를 눌러 주세요";toast("찍었어요! 아래 버튼을 눌러 "+APPS[APP].n+"으로 가요");return}
