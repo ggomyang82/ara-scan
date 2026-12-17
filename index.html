@@ -145,7 +145,7 @@ function seen(raw){
   if(code===last)lastN++;else{last=code;lastN=1}
   if(lastN<2)return; // 두 번 연속 같은 값일 때만 (잘못 읽기 방지)
   if(ONE&&!sending&&now-lastAdd>700){lastAdd=now;if(!list.includes(code)){list.push(code);save();draw(code);lookup(code)}beep();if(navigator.vibrate)navigator.vibrate(80);sendOne(code);return}
-  if(list.includes(code)){if(now-(cool[code]||0)>2500){cool[code]=now;toast("이미 담은 책이에요");}return}
+  if(list.includes(code)){if(now-(cool[code]||0)>2500){cool[code]=now;toast("이 책은 이미 아래 목록에 담겨 있어요");}return}
   if(now-lastAdd<700)return;lastAdd=now;
   list.push(code);save();draw(code);lookup(code);beep();if(navigator.vibrate)navigator.vibrate(80);
   const f=$("#frame");f.classList.add("hit");setTimeout(()=>f.classList.remove("hit"),500);
@@ -178,6 +178,12 @@ $("#copy").onclick=async()=>{if(!list.length){toast("먼저 책을 찍어 주세
   budget=0;const text=list.map(token).join("\n");let ok=false;
   try{await navigator.clipboard.writeText(text);ok=true}catch(e){}
   if(!ok){const t=document.createElement("textarea");t.value=text;document.body.appendChild(t);t.select();try{ok=document.execCommand("copy")}catch(e){}t.remove()}
+  /* 1) 엄마책장 창에서 열렸으면 그 창에 바로 건네요 (주소로 넘기지 않아요) */
+  if(window.opener&&!window.opener.closed){budget=0;const toks=list.map(token);
+    const got=await new Promise(res=>{const h=e=>{if(e.data&&e.data.type==="bookscan-ok"){removeEventListener("message",h);res(e.data.n||toks.length)}};addEventListener("message",h);
+      try{window.opener.postMessage({type:"bookscan",app:APP,to:TO,tokens:toks},"*")}catch(e){}setTimeout(()=>{removeEventListener("message",h);res(0)},1500)});
+    if(got){const n=list.length;list=[];save();draw();$("#msg").textContent=APPS[APP].n+"에 "+n+"권을 넣었어요";toast(APPS[APP].n+"에 "+n+"권을 넣었어요! 창을 닫고 돌아가요");
+      setTimeout(()=>{try{window.opener.focus()}catch(e){}try{window.close()}catch(e){}},900);return}}
   toast(list.length+"권을 "+APPS[APP].n+"으로 보내요");
   const href=APP_URL+"#scan-"+TO+"-"+(budget=0,list.map(token).join("-"));
   list=[];save();draw(); /* 보낸 바코드는 목록에서 비워요 (다음엔 새로 찍은 것만 가요) */
