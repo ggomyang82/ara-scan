@@ -18,10 +18,21 @@ header b i{display:inline-block;width:6px;height:16px;border-radius:2px;backgrou
 header b i+i{background:var(--sun)}header b i+i+i{background:#3563d9;margin-right:8px}
 .cam{position:relative;flex:none;height:min(48vh,420px);margin:0 12px;border-radius:18px;overflow:hidden;background:#000}
 video{width:100%;height:100%;object-fit:cover;display:block}
-.frame{position:absolute;left:10%;right:10%;top:32%;bottom:32%;border:3px solid rgba(255,255,255,.85);border-radius:14px;box-shadow:0 0 0 999px rgba(0,0,0,.35);transition:border-color .15s}
-.frame.hit{border-color:var(--ok)}
-.line{position:absolute;left:12%;right:12%;top:50%;height:2px;background:#ff5a4f;opacity:.8}
+.frame{position:absolute;left:8%;right:8%;top:30%;bottom:30%;border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.45);transition:box-shadow .15s}
+.frame i{position:absolute;width:28px;height:28px;border:4px solid #fff;filter:drop-shadow(0 0 3px rgba(0,0,0,.6));transition:border-color .15s}
+.frame i:nth-child(1){left:-2px;top:-2px;border-right:0;border-bottom:0;border-top-left-radius:12px}
+.frame i:nth-child(2){right:-2px;top:-2px;border-left:0;border-bottom:0;border-top-right-radius:12px}
+.frame i:nth-child(3){left:-2px;bottom:-2px;border-right:0;border-top:0;border-bottom-left-radius:12px}
+.frame i:nth-child(4){right:-2px;bottom:-2px;border-left:0;border-top:0;border-bottom-right-radius:12px}
+.frame.hit i{border-color:var(--ok)}
+.line{position:absolute;left:4%;right:4%;top:50%;height:3px;margin-top:-1.5px;border-radius:3px;background:linear-gradient(90deg,rgba(255,40,30,0),#ff2a1f 12%,#ff6a5f 50%,#ff2a1f 88%,rgba(255,40,30,0));box-shadow:0 0 6px 2px rgba(255,30,20,.85),0 0 22px 6px rgba(255,30,20,.45);animation:laser 2.2s ease-in-out infinite,flick .13s steps(2) infinite}
+.line::after{content:"";position:absolute;left:10%;right:10%;top:-14px;height:31px;background:radial-gradient(ellipse at center,rgba(255,40,30,.28),rgba(255,40,30,0) 70%)}
+.frame.hit .line{background:linear-gradient(90deg,rgba(47,158,92,0),#3fd27a 12%,#8ff0b4 50%,#3fd27a 88%,rgba(47,158,92,0));box-shadow:0 0 8px 3px rgba(63,210,122,.9),0 0 24px 8px rgba(63,210,122,.5);animation:none;top:50%}
+.frame.hit .line::after{background:radial-gradient(ellipse at center,rgba(63,210,122,.3),rgba(63,210,122,0) 70%)}
+@keyframes laser{0%,100%{top:22%}50%{top:78%}}
+@keyframes flick{50%{opacity:.82}}
 .msg{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:14px;text-shadow:0 1px 3px #000}
+[hidden]{display:none!important}
 .start{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#000;text-align:center;padding:20px}
 button{font:inherit;border:0;border-radius:14px;min-height:48px;padding:0 18px;font-weight:700;cursor:pointer}
 .main{background:var(--sun);color:#1a1f36}
@@ -50,7 +61,7 @@ li button{min-height:36px;padding:0 10px;background:transparent;color:#aab;font-
 <header><b><i></i><i></i><i></i>책장 바코드</b><span style="display:flex;gap:6px;align-items:center"><span class="seg" id="appSeg"><button data-app="ara">아라책장</button><button data-app="mom">엄마책장</button></span><button class="ghost" id="torch" hidden style="min-height:36px;font-size:14px">손전등</button></span></header>
 <div class="cam">
   <video id="v" playsinline muted></video>
-  <div class="frame" id="frame"></div><div class="line"></div>
+  <div class="frame" id="frame"><i></i><i></i><i></i><i></i><div class="line"></div></div>
   <div class="msg" id="msg">책 뒤 바코드를 네모 안에 비춰 주세요</div>
   <div class="start" id="start"><div>카메라로 책 바코드를 비추면<br>바로 읽어서 목록에 모아요.</div><button class="main" id="go">카메라 켜기</button></div>
 </div>
