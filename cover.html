@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>표지 찾기</title>
+<style>
+body{margin:0;font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif;background:#1a1f36;color:#fff;min-height:100vh;display:flex;align-items:center;justify-content:center;text-align:center}
+main{padding:28px;max-width:340px}
+img{width:150px;border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.4);margin:10px auto;display:block}
+p{color:#ccd;line-height:1.6}
+button,a.b{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border:0;border-radius:12px;background:#f2b33d;color:#1a1f36;font-size:15px;font-weight:700;text-decoration:none;margin:4px}
+.spin{width:36px;height:36px;border:4px solid rgba(255,255,255,.2);border-top-color:#f2b33d;border-radius:50%;margin:0 auto 12px;animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<main id="m"><div class="spin"></div><b id="h">표지를 찾고 있어요</b><p id="t"></p></main>
+<script>
+const APPS={ara:"https://claude.ai/artifact/CVa3uXM7DNjjHZrAewoom4",mom:"https://claude.ai/artifact/2sT2i5Z6ejrvBrPvq4RU5c"};
+const Q=new URLSearchParams(location.search);
+const APP_URL=APPS[Q.get("app")]||APPS.ara;
+const ID=(Q.get("id")||"").replace(/[^a-z0-9]/gi,"").slice(0,40);
+let ISBN=(Q.get("isbn")||"").replace(/[^0-9]/g,"");
+const T=(Q.get("t")||"").slice(0,120),A=(Q.get("a")||"").slice(0,80),LANG=Q.get("lang")==="en"?"en":"ko";
+const $=s=>document.querySelector(s);
+const esc=t=>String(t||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]);
+$("#t").textContent=T;
+function isbnOk(c){if(!/^97[89]\d{10}$/.test(c))return false;let s=0;for(let i=0;i<12;i++)s+=(+c[i])*(i%2?3:1);return (10-s%10)%10===+c[12]}
+async function getJ(u){const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),9000);try{const r=await fetch(u,{signal:ctl.signal});return r.ok?await r.json():null}catch(e){return null}finally{clearTimeout(tm)}}
+async function imgFrom(u){const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),10000);
+  try{const r=await fetch(u,{signal:ctl.signal});if(!r.ok)return null;const bl=await r.blob();if(bl.size<2500)return null;const bm=await createImageBitmap(bl);
+    if(bm.width<40)return null;
+    const t=document.createElement("canvas");t.width=20;t.height=30;const tx=t.getContext("2d");tx.drawImage(bm,0,0,20,30);
+    const px=tx.getImageData(0,0,20,30).data;let sum=0,sq=0;const g=[];for(let i=0;i<px.length;i+=4){const v=.299*px[i]+.587*px[i+1]+.114*px[i+2];g.push(v);sum+=v}
+    const m=sum/g.length;g.forEach(v=>sq+=(v-m)**2);if(m>235&&sq/g.length<120)return null; // '이미지 없음' 그림
+    const W=Math.min(200,bm.width),H=Math.round(W*bm.height/bm.width);const cv=document.createElement("canvas");cv.width=W;cv.height=Math.min(H,320);
+    cv.getContext("2d").drawImage(bm,0,0,W,H);return cv.toDataURL("image/jpeg",.7)}
+  catch(e){return null}finally{clearTimeout(tm)}}
+async function byIsbn(i){return await imgFrom("https://contents.kyobobook.co.kr/sih/fit-in/400x0/pdt/"+i+".jpg")||await imgFrom("https://covers.openlibrary.org/b/isbn/"+i+"-M.jpg?default=false")}
+async function find(){
+  if(isbnOk(ISBN)){const u=await byIsbn(ISBN);if(u)return u}
+  if(!T)return null;
+  // 제목·지은이로 ISBN 찾기 (Google Books)
+  const q="intitle:"+T.replace(/[:(].*$/,"").trim()+(A?" inauthor:"+A.split(/[,(]/)[0].trim():"");
+  const g=await getJ("https://www.googleapis.com/books/v1/volumes?maxResults=5&q="+encodeURIComponent(q));
+  for(const it of (g&&g.items)||[]){const v=it.volumeInfo||{},f=(v.industryIdentifiers||[]).find(x=>x.type==="ISBN_13");
+    if(f&&isbnOk(f.identifier)&&f.identifier!==ISBN){const u=await byIsbn(f.identifier);if(u){if(!isbnOk(ISBN))ISBN=f.identifier;return u}}}
+  // Open Library 제목 검색
+  const o=await getJ("https://openlibrary.org/search.json?limit=5&fields=title,cover_i&title="+encodeURIComponent(T)+(A?"&author="+encodeURIComponent(A):""));
+  for(const d of (o&&o.docs)||[]){if(d.cover_i){const u=await imgFrom("https://covers.openlibrary.org/b/id/"+d.cover_i+"-M.jpg");if(u)return u}}
+  return null}
+function hexOfB64(d){const s=atob(d.split(",")[1]);let o="";for(let k=0;k<s.length;k++)o+=s.charCodeAt(k).toString(16).padStart(2,"0");return o}
+function back(url){
+  // 이 창을 연 책장이 있으면 그쪽으로 바로 보내고 닫아요. 없으면 주소로 돌아가요.
+  let acked=false;
+  window.addEventListener("message",e=>{if(e.data&&e.data.type==="bookcover-ok"&&e.data.id===ID){acked=true;$("#h").textContent="표지를 넣었어요";setTimeout(()=>{try{window.close()}catch(_){}},300)}});
+  try{if(window.opener&&url.img)window.opener.postMessage({type:"bookcover",id:ID,isbn:isbnOk(ISBN)?ISBN:"",img:url.img},"*")}catch(e){}
+  setTimeout(()=>{if(!acked)location.href=url.href},window.opener?1500:700)}
+(async()=>{
+  if(!ID){$("#m").innerHTML="<b>책을 알 수 없어요</b><p>책장에서 다시 눌러 주세요.</p>";return}
+  const img=await find();
+  if(img){$("#m").innerHTML=`<b>표지를 찾았어요</b><img src="${img}" alt=""><p>${esc(T)}<br>책장으로 돌아가요…</p>`;
+    back({img,href:APP_URL+"#cover-"+ID+"-"+(isbnOk(ISBN)?ISBN:"0")+"-"+hexOfB64(img)})}
+  else{$("#m").innerHTML=`<b>표지를 찾지 못했어요</b><p>${esc(T)}<br>오늘 밤에 한 번 더 찾아볼게요.<br>표지 사진을 직접 찍어 넣어도 돼요.</p><a class="b" href="${APP_URL}#home">책장으로 돌아가기</a>`}
+})();
+</script>
+</body>
+</html>
